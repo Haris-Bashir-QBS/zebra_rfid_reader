@@ -23,7 +23,7 @@ class MyApp extends StatelessWidget {
         appBar: AppBar(
           title: const Text('Zebra RFID Reader'),
           centerTitle: true,
-          elevation: 2,
+          elevation: 3,
         ),
         body: const MyPage(),
       ),
