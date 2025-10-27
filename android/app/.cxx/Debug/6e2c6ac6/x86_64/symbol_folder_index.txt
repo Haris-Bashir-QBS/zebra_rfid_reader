@@ -1,0 +1,1 @@
+D:\books\zebra_rfid_reader-main\zebra_rfid_reader_android\example\build\app\intermediates\cxx\Debug\6e2c6ac6\obj\x86_64
