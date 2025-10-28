@@ -14,6 +14,14 @@ dependencies:
   zebra_rfid_reader_platform_interface: ^1.0.0
   zebra_rfid_reader_android: ^1.0.0
   device_info_plus: ^12.2.0
+  rfid_flutter_android: ^0.1.1
+  shared_preferences: ^2.2.3
+  cupertino_icons: ^1.0.6
+  signals: ^6.0.2
+  bot_toast: ^4.1.3
+  audioplayers: ^6.5.1
+  package_info_plus: ^8.0.0
+  charset_converter: ^2.3.0
 
 dev_dependencies:
   integration_test:
