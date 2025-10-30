@@ -4,6 +4,19 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:zebra_rfid_reader_android/zebra_rfid_reader_android.dart';
+import 'package:zebra_rfid_reader_platform_interface/zebra_rfid_reader_platform_interface.dart';
+
+class TagData {
+  final String tagId;
+  final int? rssi;
+  final DateTime timestamp;
+
+  TagData({
+    required this.tagId,
+    this.rssi,
+    required this.timestamp,
+  });
+}
 
 class ZebraRfidScreen extends StatefulWidget {
   const ZebraRfidScreen({super.key});
@@ -14,8 +27,8 @@ class ZebraRfidScreen extends StatefulWidget {
 
 class _ZebraRfidScreenState extends State<ZebraRfidScreen> {
   final _platform = ZebraRfidReaderAndroid();
-  final List<String> _allTags = [];
-  final Set<String> _uniqueTags = {};
+  final List<TagData> _allTags = [];
+  final Map<String, TagData> _uniqueTags = {};
   bool _connected = false;
   bool _isZebraDevice = false;
   bool _checkingDevice = true;
@@ -70,8 +83,15 @@ class _ZebraRfidScreenState extends State<ZebraRfidScreen> {
       _tagSubscription = _platform.onRfidReadEvent().listen((event) {
         _playBeep();
         setState(() {
-          _allTags.insert(0, event.rfid.data);
-          _uniqueTags.add(event.rfid.data);
+          RfidData readRfid = event.rfid;
+          final tagData = TagData(
+            tagId: readRfid.data,
+            rssi: readRfid.rssi,
+            timestamp: DateTime.now(),
+          );
+
+          _allTags.insert(0, tagData);
+          _uniqueTags[readRfid.data] = tagData;
         });
       });
 
@@ -129,6 +149,51 @@ class _ZebraRfidScreenState extends State<ZebraRfidScreen> {
         setState(() => _isConnecting = false);
       }
     }
+  }
+
+  Color _getRssiColor(int? rssi) {
+    if (rssi == null) return Colors.grey;
+    if (rssi >= -50) return Colors.green;
+    if (rssi >= -65) return Colors.lightGreen;
+    if (rssi >= -75) return Colors.orange;
+    return Colors.red;
+  }
+
+  String _getRssiLabel(int? rssi) {
+    if (rssi == null) return 'N/A';
+    if (rssi >= -50) return 'Excellent';
+    if (rssi >= -65) return 'Good';
+    if (rssi >= -75) return 'Fair';
+    return 'Weak';
+  }
+
+  int _getRssiSignalBars(int? rssi) {
+    if (rssi == null) return 0;
+    if (rssi >= -50) return 4;
+    if (rssi >= -65) return 3;
+    if (rssi >= -75) return 2;
+    return 1;
+  }
+
+  Widget _buildSignalStrengthIndicator(int? rssi) {
+    final bars = _getRssiSignalBars(rssi);
+    final color = _getRssiColor(rssi);
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(4, (index) {
+        final height = 4.0 + (index * 3.0);
+        return Container(
+          width: 3,
+          height: height,
+          margin: const EdgeInsets.only(right: 1.5),
+          decoration: BoxDecoration(
+            color: index < bars ? color : Colors.grey.shade300,
+            borderRadius: BorderRadius.circular(1),
+          ),
+        );
+      }),
+    );
   }
 
   Widget _buildDashboard() {
@@ -214,9 +279,11 @@ class _ZebraRfidScreenState extends State<ZebraRfidScreen> {
       padding: const EdgeInsets.all(8),
       itemCount: _allTags.length,
       itemBuilder: (context, index) {
-        final tag = _allTags[index];
-        final isFirstOccurrence = _allTags.indexOf(tag) == index;
-        final occurrenceCount = _allTags.where((t) => t == tag).length;
+        final tagData = _allTags[index];
+        final tag = tagData.tagId;
+        final isFirstOccurrence =
+            _allTags.indexWhere((t) => t.tagId == tag) == index;
+        final occurrenceCount = _allTags.where((t) => t.tagId == tag).length;
 
         return Card(
           margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -243,6 +310,30 @@ class _ZebraRfidScreenState extends State<ZebraRfidScreen> {
                 fontWeight:
                     isFirstOccurrence ? FontWeight.bold : FontWeight.normal,
               ),
+            ),
+            subtitle: Row(
+              children: [
+                _buildSignalStrengthIndicator(tagData.rssi),
+                const SizedBox(width: 6),
+                Text(
+                  tagData.rssi != null
+                      ? '${tagData.rssi} dBm'
+                      : 'No signal data',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: _getRssiColor(tagData.rssi),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '• ${_getRssiLabel(tagData.rssi)}',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ],
             ),
             trailing: isFirstOccurrence
                 ? occurrenceCount > 1
@@ -282,14 +373,16 @@ class _ZebraRfidScreenState extends State<ZebraRfidScreen> {
   }
 
   Widget _buildUniqueTagsList() {
-    final uniqueTagsList = _uniqueTags.toList();
+    final uniqueTagsList = _uniqueTags.entries.toList();
 
     return ListView.builder(
       padding: const EdgeInsets.all(8),
       itemCount: uniqueTagsList.length,
       itemBuilder: (context, index) {
-        final tag = uniqueTagsList[index];
-        final occurrenceCount = _allTags.where((t) => t == tag).length;
+        final entry = uniqueTagsList[index];
+        final tag = entry.key;
+        final tagData = entry.value;
+        final occurrenceCount = _allTags.where((t) => t.tagId == tag).length;
 
         return Card(
           margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -312,6 +405,30 @@ class _ZebraRfidScreenState extends State<ZebraRfidScreen> {
                 fontFamily: 'monospace',
                 fontSize: 13,
               ),
+            ),
+            subtitle: Row(
+              children: [
+                _buildSignalStrengthIndicator(tagData.rssi),
+                const SizedBox(width: 6),
+                Text(
+                  tagData.rssi != null
+                      ? '${tagData.rssi} dBm'
+                      : 'No signal data',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: _getRssiColor(tagData.rssi),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '• ${_getRssiLabel(tagData.rssi)}',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ],
             ),
             trailing: occurrenceCount > 1
                 ? Container(
